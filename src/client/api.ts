@@ -87,6 +87,8 @@ export const ERROR_TEXT: Record<string, string> = {
   kod_tidak_sah: 'Kod tidak sah atau telah tamat.',
   pin_salah: 'PIN tidak betul.',
   pautan_tidak_sah: 'Pautan atau kod tidak sah, atau telah tamat.',
+  turnstile_gagal: 'Log masuk belum dibuka untuk umum. Sementara itu, cuba mod demo di laman utama.',
+  emel_belum_dikonfigurasi: 'Penghantaran e-mel belum disediakan. Sementara itu, cuba mod demo di laman utama.',
 };
 
 export function errMsg(e: unknown): string {

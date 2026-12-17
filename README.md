@@ -95,7 +95,7 @@ Butiran: [`docs/architecture.md`](docs/architecture.md).
 |---|---|
 | Fungsi | Berfungsi sepenuhnya secara lokal; diuji (lihat [`docs/test-report.md`](docs/test-report.md)) |
 | Kandungan | 1,600 soalan lulus validasi automatik; **semakan manusia & pengesahan kurikulum belum dibuat** (`review_status = review`) |
-| Deployment | **Belum dideploy.** Tiada sumber Cloudflare dicipta. Perlu kelulusan pemilik + langkah dalam [`docs/deployment.md`](docs/deployment.md) |
+| Deployment | **Dideploy** ke https://misi-faham-matematik.ubypro91.workers.dev (Worker + D1). Demo berfungsi; **log masuk ibu bapa belum berfungsi** sehingga penyedia e-mel & Turnstile dikonfigurasi – lihat [`docs/deployment.md`](docs/deployment.md) |
 
 ## Lesen & kredit
 

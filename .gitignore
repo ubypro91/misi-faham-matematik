@@ -7,3 +7,4 @@ dist/
 test-results/
 playwright-report/
 e2e/screenshots/
+src/worker/assets.gen.ts

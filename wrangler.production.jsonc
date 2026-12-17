@@ -1,0 +1,30 @@
+{
+  // Konfigurasi PRODUCTION (aset dibundel ke dalam Worker – lihat scripts/embed-assets.ts). Kekalkan selaras dengan wrangler.jsonc.
+  // Konfigurasi Worker. TIADA rahsia di sini – rahsia ditetapkan dengan `wrangler secret put`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "misi-faham-matematik",
+  "main": "src/worker/prod-entry.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Pratonton per-versi dimatikan supaya hanya URL utama terdedah.
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "misi-faham-matematik",
+      // Pangkalan data D1 production (dicipta dengan kelulusan pemilik).
+      "database_id": "d60dc980-bd9f-4050-bd42-8d9dd469f3af",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Lalai selamat = production. Pembangunan lokal menimpa nilai ini melalui .dev.vars.
+    "ENVIRONMENT": "production",
+    "APP_ORIGIN": "https://misi-faham-matematik.ubypro91.workers.dev",
+    "MAX_PROFILES": "5",
+    "BRAND_NAME": "Misi Faham Matematik",
+    // Senarai benar origin yang boleh membenamkan /embed/game (dipisah koma). Jangan gunakan '*'.
+    "EMBED_ALLOWED_ORIGINS": ""
+  },
+  "observability": { "enabled": true }
+}

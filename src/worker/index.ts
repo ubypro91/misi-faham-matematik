@@ -1,5 +1,6 @@
 import { createApp } from './app.ts';
 import { embedOrigins, type Env } from './lib.ts';
+import { serveEmbedded, type EmbeddedFiles } from './static.ts';
 
 const app = createApp();
 
@@ -37,17 +38,27 @@ function securityHeaders(env: Env, url: URL, res: Response): Response {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 
-export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(req.url);
-    let res: Response;
-    if (url.pathname.startsWith('/api/')) {
-      res = await app.fetch(req, env, ctx);
-    } else if (env.ASSETS) {
-      res = await env.ASSETS.fetch(req);
-    } else {
-      res = new Response('Not found', { status: 404 });
-    }
-    return securityHeaders(env, url, res);
-  },
-} satisfies ExportedHandler<Env>;
+/**
+ * `embedded` (pilihan): aset klien yang dibundel terus ke dalam Worker (lihat scripts/embed-assets.ts).
+ * Tanpa `embedded`, aset dihidangkan oleh binding Static Assets (`env.ASSETS`).
+ */
+export function createHandler(embedded?: EmbeddedFiles): { fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> } {
+  return {
+    async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+      const url = new URL(req.url);
+      let res: Response;
+      if (url.pathname.startsWith('/api/')) {
+        res = await app.fetch(req, env, ctx);
+      } else if (embedded) {
+        res = serveEmbedded(req, url, embedded);
+      } else if (env.ASSETS) {
+        res = await env.ASSETS.fetch(req);
+      } else {
+        res = new Response('Not found', { status: 404 });
+      }
+      return securityHeaders(env, url, res);
+    },
+  };
+}
+
+export default createHandler();

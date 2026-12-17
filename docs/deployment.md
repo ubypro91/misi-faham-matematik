@@ -1,13 +1,31 @@
-# Deployment (BELUM DILAKSANAKAN – perlu kelulusan pemilik)
+# Deployment
 
-Tiada sumber Cloudflare dicipta, tiada push ke GitHub, tiada migrasi production. Langkah di bawah untuk pemilik apabila diluluskan:
+## Status semasa (17 Dis 2026)
+- **URL:** https://misi-faham-matematik.ubypro91.workers.dev (Cloudflare Workers, workers.dev)
+- **D1:** `misi-faham-matematik` (`d60dc980-bd9f-4050-bd42-8d9dd469f3af`, rantau APAC) – migrasi `0001_init` + `0002_seed_content` (1,600 soalan) telah dijalankan. Data demo/akaun ujian **tidak** dimasukkan.
+- `ENVIRONMENT=production` – kod OTP tidak pernah dipaparkan.
+- **Belum dikonfigurasi (log masuk ibu bapa belum berfungsi):**
+  - Penyedia e-mel untuk kod log masuk (`EMAIL_WEBHOOK_URL`, `EMAIL_API_KEY`). Tanpanya, `/api/auth/request` membalas 503 “Penghantaran emel belum dikonfigurasi”.
+  - Cloudflare Turnstile (`TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY`) + widget pada skrin log masuk. Production menolak permintaan kod tanpa Turnstile.
+- **Berfungsi tanpa konfigurasi tambahan:** laman utama, demo `/embed/game` (level 1–3, tiada data disimpan), API kesihatan/konfigurasi.
 
-1. `npx wrangler login` (akaun pemilik).
-2. Cipta D1: `npx wrangler d1 create misi-faham-matematik` → salin `database_id` ke `wrangler.jsonc`.
-3. Tetapkan `vars`: `ENVIRONMENT=production`, `APP_ORIGIN=https://domain-anda`, `EMBED_ALLOWED_ORIGINS=https://laman-rakan.example` (tanpa `*`).
-4. Rahsia: `npx wrangler secret put TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY`, `EMAIL_WEBHOOK_URL`, `EMAIL_API_KEY` (penyedia e-mel transaksi untuk OTP). **Jangan** tetapkan `DEV_OTP_ECHO` di production.
-5. Migrasi: `npx wrangler d1 migrations apply DB --remote` (skema + kandungan; data demo **tidak** termasuk).
-6. Akaun admin: `UPDATE accounts SET role='admin' WHERE email='…'` selepas log masuk pertama.
-7. `npm run build && npx wrangler deploy`.
+## Kenapa ada dua fail konfigurasi
+`wrangler.jsonc` (pembangunan lokal) menghidangkan `dist/` melalui Static Assets. Muat naik Static Assets tidak boleh melalui proksi persekitaran pembinaan (pengepala `Authorization` token muat naik ditimpa), jadi `wrangler.production.jsonc` membundel fail klien terus ke dalam Worker (`scripts/embed-assets.ts` → `src/worker/assets.gen.ts`, entri `src/worker/prod-entry.ts`). Saiz ~740 KB gzip, di bawah had Worker. Kekalkan kedua-dua fail selaras (D1, vars).
 
-Sebelum pelancaran awam: semakan kandungan oleh guru, pengesahan kurikulum, notis privasi/PDPA, polisi penyimpanan data, ujian Safari/iPad sebenar.
+## Deploy semula
+```bash
+npm run deploy
+```
+
+Migrasi baharu:
+```bash
+npm run db:migrate:remote
+```
+
+## Langkah sebelum pelancaran awam
+1. Penyedia e-mel transaksi (cth. Resend, Postmark, Mailgun) → `npx wrangler secret put EMAIL_WEBHOOK_URL -c wrangler.production.jsonc` dan `EMAIL_API_KEY`. Webhook menerima `POST {to, subject, text}` dengan `Authorization: Bearer <EMAIL_API_KEY>`; penyedia yang formatnya berbeza memerlukan penyesuai kecil dalam `sendOtpEmail`.
+2. Turnstile: cipta widget untuk hos di atas, tetapkan rahsia, dan tambah widget pada skrin log masuk (belum dibina).
+3. Akaun admin: selepas log masuk pertama, `UPDATE accounts SET role='admin' WHERE email='…'` melalui `wrangler d1 execute DB --remote -c wrangler.production.jsonc`.
+4. `EMBED_ALLOWED_ORIGINS` – senarai origin rakan yang boleh membenamkan demo (tiada `*`).
+5. Domain sendiri (pilihan) + kemas kini `APP_ORIGIN`.
+6. Semakan kandungan oleh guru, pengesahan kurikulum, notis privasi/PDPA, polisi penyimpanan data, ujian Safari/iPad.

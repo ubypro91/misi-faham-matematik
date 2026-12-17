@@ -74,7 +74,7 @@ authRoutes.post('/request', async (c) => {
   const echo = isDev(c.env) && c.env.DEV_OTP_ECHO === '1';
   if (!sent && !echo) {
     // Tiada penyedia emel dikonfigurasi: jangan dedahkan kod.
-    throw new HttpError(503, 'emel_belum_dikonfigurasi', 'Penghantaran emel belum dikonfigurasi.');
+    throw new HttpError(503, 'emel_belum_dikonfigurasi');
   }
   return c.json({ ok: true, ...(echo ? { devCode: code } : {}) });
 });

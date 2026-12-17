@@ -14,7 +14,10 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:seed:dev": "node scripts/dev-seed.ts && wrangler d1 execute DB --local --file .wrangler/dev-seed.sql",
     "setup:local": "npm run db:migrate:local && npm run db:seed:dev",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "build:prod": "vite build && node scripts/embed-assets.ts",
+    "deploy": "npm run build:prod && wrangler deploy -c wrangler.production.jsonc",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote -c wrangler.production.jsonc"
   },
   "keywords": [],
   "author": "",
