@@ -12,6 +12,9 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;
   EMAIL_WEBHOOK_URL?: string;
   EMAIL_API_KEY?: string;
+  EMAIL_FROM?: string; // cth. 'Misi Faham Matematik <onboarding@resend.dev>'
+  /** Mod beta tertutup: e-mel dipisah koma yang dibenarkan log masuk. Jika ditetapkan, Turnstile tidak diwajibkan. */
+  LOGIN_ALLOWLIST?: string;
   BRAND_NAME?: string;
 }
 
@@ -139,4 +142,9 @@ export function embedOrigins(env: Env): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter((s) => /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(s) && !s.includes('*'));
+}
+
+/** Senarai e-mel beta tertutup (huruf kecil). Kosong = tiada sekatan. */
+export function loginAllowlist(env: Env): string[] {
+  return (env.LOGIN_ALLOWLIST ?? '').split(',').map((s) => s.trim().toLowerCase()).filter((s) => s.includes('@'));
 }

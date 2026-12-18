@@ -3,7 +3,7 @@ import { deleteCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { SESSION_COOKIE, requireSession } from '../app.ts';
 import {
-  HttpError, audit, clientIp, hashPin, isDev, newId, now, randomDigits, randomToken, rateLimit, sha256, verifyPin,
+  HttpError, audit, clientIp, hashPin, isDev, loginAllowlist, newId, now, randomDigits, randomToken, rateLimit, sha256, verifyPin,
   type AppEnv, type Ctx, type Env,
 } from '../lib.ts';
 
@@ -47,6 +47,7 @@ async function sendOtpEmail(env: Env, email: string, code: string): Promise<bool
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${env.EMAIL_API_KEY ?? ''}` },
     body: JSON.stringify({
+      from: env.EMAIL_FROM ?? 'Misi Faham Matematik <onboarding@resend.dev>',
       to: email,
       subject: 'Kod log masuk Misi Faham Matematik',
       text: `Kod log masuk anda ialah ${code}. Kod ini tamat dalam 10 minit. Jika anda tidak meminta kod ini, abaikan emel ini.`,
@@ -65,7 +66,13 @@ authRoutes.post('/request', async (c) => {
   if (!(await rateLimit(c.env, `otp-ip:${ip}`, 10, 3600)) || !(await rateLimit(c.env, `otp-email:${body.email}`, 5, 3600))) {
     throw new HttpError(429, 'terlalu_kerap', 'Terlalu banyak permintaan. Cuba sebentar lagi.');
   }
-  if (!(await verifyTurnstile(c.env, body.turnstileToken, ip))) throw new HttpError(400, 'turnstile_gagal');
+  const allow = loginAllowlist(c.env);
+  if (allow.length) {
+    // Beta tertutup: hanya e-mel penguji yang disenaraikan boleh menerima kod (Turnstile tidak diwajibkan).
+    if (!allow.includes(body.email)) throw new HttpError(403, 'akses_terhad');
+  } else if (!(await verifyTurnstile(c.env, body.turnstileToken, ip))) {
+    throw new HttpError(400, 'turnstile_gagal');
+  }
   const code = randomDigits(6);
   await c.env.DB.prepare('INSERT INTO otp_codes (id, email, code_hash, expires_at) VALUES (?, ?, ?, ?)')
     .bind(newId('otp'), body.email, await sha256(`${body.email}:${code}`), now() + 10 * 60_000)

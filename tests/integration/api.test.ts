@@ -111,6 +111,37 @@ describe('auth & parent gate', () => {
     expect(r.status).toBe(400); // turnstile wajib dalam production
   });
 
+  it('beta tertutup: hanya e-mel disenaraikan boleh minta kod; tanpa Turnstile; kod dihantar melalui e-mel sahaja', async () => {
+    env.ENVIRONMENT = 'production';
+    env.LOGIN_ALLOWLIST = 'Penguji@Contoh.my, kedua@contoh.my';
+    env.EMAIL_WEBHOOK_URL = 'https://email.example/send';
+    env.EMAIL_API_KEY = 'ujian';
+    const sent: any[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    try {
+      const b = new Browser();
+      const no = await b.post('/api/auth/request', { email: 'orang.lain@contoh.my' });
+      expect(no.status).toBe(403);
+      expect(no.data.error).toBe('akses_terhad');
+      expect(sent).toHaveLength(0);
+      const ok = await b.post('/api/auth/request', { email: 'penguji@contoh.my' });
+      expect(ok.status).toBe(200);
+      expect(ok.data.devCode).toBeUndefined();
+      expect(sent).toHaveLength(1);
+      expect(sent[0].to).toBe('penguji@contoh.my');
+      expect(sent[0].from).toContain('Misi Faham Matematik');
+      const code = /(\d{6})/.exec(sent[0].text)![1];
+      const v = await b.post('/api/auth/verify', { email: 'penguji@contoh.my', code, consent: true });
+      expect(v.status).toBe(200);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it('CSRF: origin asing atau tiada origin ditolak', async () => {
     const b = new Browser();
     expect((await b.req('POST', '/api/auth/request', { email: 'a@b.my' }, { origin: 'https://jahat.example' })).status).toBe(403);
