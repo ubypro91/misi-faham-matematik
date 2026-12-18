@@ -9,6 +9,13 @@
   - Cloudflare Turnstile (`TURNSTILE_SECRET`, `TURNSTILE_SITE_KEY`) + widget pada skrin log masuk. Production menolak permintaan kod tanpa Turnstile.
 - **Berfungsi tanpa konfigurasi tambahan:** laman utama, demo `/embed/game` (level 1–3, tiada data disimpan), API kesihatan/konfigurasi.
 
+## Mod beta tertutup (untuk pemilik/penguji)
+Tetapkan dua **rahsia** Worker di papan pemuka Cloudflare (Workers & Pages → misi-faham-matematik → Settings → Variables and Secrets → Add, jenis *Secret*):
+- `EMAIL_API_KEY` – kunci API Resend (resend.com → API Keys).
+- `LOGIN_ALLOWLIST` – e-mel penguji, dipisah koma.
+
+Dalam mod ini hanya e-mel tersenarai boleh meminta kod dan Turnstile tidak diwajibkan. Tanpa domain disahkan, Resend hanya menghantar ke e-mel akaun Resend sendiri (pengirim `onboarding@resend.dev`; semak folder spam). Rahsia kekal selepas `npm run deploy`.
+
 ## Kenapa ada dua fail konfigurasi
 `wrangler.jsonc` (pembangunan lokal) menghidangkan `dist/` melalui Static Assets. Muat naik Static Assets tidak boleh melalui proksi persekitaran pembinaan (pengepala `Authorization` token muat naik ditimpa), jadi `wrangler.production.jsonc` membundel fail klien terus ke dalam Worker (`scripts/embed-assets.ts` → `src/worker/assets.gen.ts`, entri `src/worker/prod-entry.ts`). Saiz ~740 KB gzip, di bawah had Worker. Kekalkan kedua-dua fail selaras (D1, vars).
 
