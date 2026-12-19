@@ -10,18 +10,17 @@ function securityHeaders(env: Env, url: URL, res: Response): Response {
   const origins = embedOrigins(env);
   // Hanya laluan /embed/* boleh dibingkaikan, oleh domain dalam senarai benar sahaja. Halaman penjaga/admin tidak.
   const frameAncestors = isEmbed && origins.length ? `frame-ancestors 'self' ${origins.join(' ')}` : isEmbed ? "frame-ancestors 'self'" : "frame-ancestors 'none'";
-  const turnstile = env.TURNSTILE_SITE_KEY ? ' https://challenges.cloudflare.com' : '';
   h.set(
     'Content-Security-Policy',
     [
       "default-src 'self'",
-      `script-src 'self'${turnstile}`,
+      "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self'",
       "connect-src 'self'",
       "media-src 'self' blob:",
-      `frame-src 'self'${turnstile}`,
+      "frame-src 'self'",
       "worker-src 'self' blob:",
       "object-src 'none'",
       "base-uri 'none'",

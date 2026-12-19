@@ -4,17 +4,11 @@ export interface Env {
   DB: D1Database;
   ASSETS?: Fetcher;
   ENVIRONMENT?: string; // 'development' | 'staging' | 'production'
-  DEV_OTP_ECHO?: string; // '1' hanya untuk pembangunan setempat
   EMBED_ALLOWED_ORIGINS?: string; // senarai dipisah koma, cth. https://sekolah-saya.my
   APP_ORIGIN?: string;
   MAX_PROFILES?: string;
-  TURNSTILE_SECRET?: string;
-  TURNSTILE_SITE_KEY?: string;
-  EMAIL_WEBHOOK_URL?: string;
-  EMAIL_API_KEY?: string;
-  EMAIL_FROM?: string; // cth. 'Misi Faham Matematik <onboarding@resend.dev>'
-  /** Mod beta tertutup: e-mel dipisah koma yang dibenarkan log masuk. Jika ditetapkan, Turnstile tidak diwajibkan. */
-  LOGIN_ALLOWLIST?: string;
+  /** Kod akses pembelian (rahsia). Dipisah koma untuk tempoh pertukaran kod. */
+  ACCESS_CODE?: string;
   BRAND_NAME?: string;
 }
 
@@ -142,9 +136,4 @@ export function embedOrigins(env: Env): string[] {
     .split(',')
     .map((s) => s.trim())
     .filter((s) => /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(s) && !s.includes('*'));
-}
-
-/** Senarai e-mel beta tertutup (huruf kecil). Kosong = tiada sekatan. */
-export function loginAllowlist(env: Env): string[] {
-  return (env.LOGIN_ALLOWLIST ?? '').split(',').map((s) => s.trim().toLowerCase()).filter((s) => s.includes('@'));
 }

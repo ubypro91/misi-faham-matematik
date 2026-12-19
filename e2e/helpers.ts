@@ -2,26 +2,31 @@ import { expect, request, type APIRequestContext, type Page } from '@playwright/
 
 export const BASE = 'http://127.0.0.1:8788';
 
-/** Log masuk melalui UI (OTP dev dipaparkan di skrin kerana ENVIRONMENT=development). */
+/** Log masuk melalui UI dengan e-mel + PIN (akaun benih pembangunan, PIN 1234). */
 export async function uiLogin(page: Page, email: string, pin = '1234') {
   await page.goto('/login');
   await page.getByLabel('E-mel ibu bapa / penjaga').fill(email);
-  await page.getByRole('button', { name: 'Hantar kod' }).click();
-  const code = (await page.getByTestId('dev-code').locator('strong').textContent())!.trim();
-  await page.getByLabel('Kod 6 digit').fill(code);
+  await page.getByLabel('PIN penjaga').fill(pin);
+  await page.getByRole('button', { name: 'Log masuk', exact: true }).click();
+  await expect(page).toHaveURL(/\/profiles$/);
+}
+
+/** Daftar akaun baharu melalui pautan pembelian (/mula?kod=…; kod pembangunan DEV-MFM). */
+export async function uiRegister(page: Page, email: string, pin = '1234') {
+  await page.goto('/mula?kod=DEV-MFM');
+  await expect(page.getByLabel('Kod akses')).toHaveValue('DEV-MFM');
+  await page.getByLabel('E-mel ibu bapa / penjaga').fill(email);
+  await page.getByLabel(/Cipta PIN penjaga/).fill(pin);
+  await page.getByLabel('Taip semula PIN').fill(pin);
   await page.getByRole('checkbox').check();
-  await page.getByRole('button', { name: 'Sahkan', exact: true }).click();
-  await page.getByLabel(/PIN penjaga/).fill(pin);
-  await page.getByRole('button', { name: 'Sahkan PIN' }).click();
+  await page.getByRole('button', { name: 'Daftar & mula' }).click();
   await expect(page).toHaveURL(/\/profiles$/);
 }
 
 /** Konteks API admin (berasingan) untuk mendapatkan kunci jawapan bagi memandu ujian main penuh. */
 export async function adminApi(): Promise<APIRequestContext> {
   const ctx = await request.newContext({ baseURL: BASE, extraHTTPHeaders: { origin: BASE } });
-  const r = await (await ctx.post('/api/auth/request', { data: { email: 'admin@contoh.test' } })).json();
-  expect((await ctx.post('/api/auth/verify', { data: { email: 'admin@contoh.test', code: r.devCode, consent: true } })).ok()).toBeTruthy();
-  expect((await ctx.post('/api/auth/pin', { data: { pin: '1234' } })).ok()).toBeTruthy();
+  expect((await ctx.post('/api/auth/login', { data: { email: 'admin@contoh.test', pin: '1234' } })).ok()).toBeTruthy();
   return ctx;
 }
 

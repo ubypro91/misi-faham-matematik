@@ -1,7 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { adminApi, noHorizontalOverflow, playLevelCorrectly, solutionsFor, trackConsole, uiLogin } from './helpers.ts';
+import { adminApi, noHorizontalOverflow, playLevelCorrectly, solutionsFor, trackConsole, uiLogin, uiRegister } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
+
+test('pembeli baharu: pautan /mula?kod= → daftar e-mel + PIN → terus ke profil (tiada e-mel dihantar)', async ({ page }) => {
+  const errors = trackConsole(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await uiRegister(page, `pembeli-${Date.now()}@contoh.test`, '2580');
+  await expect(page.getByRole('heading', { name: 'Siapa yang nak belajar hari ini?' })).toBeVisible();
+  await noHorizontalOverflow(page);
+  expect(errors).toEqual([]);
+});
 
 test('ibu bapa: log masuk → pilih profil → main level 1 penuh → bintang & level 2 dibuka → laporan', async ({ page }) => {
   const errors = trackConsole(page);

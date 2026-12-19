@@ -3,7 +3,7 @@ import { deleteCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { SESSION_COOKIE, requireSession } from '../app.ts';
 import {
-  HttpError, audit, clientIp, hashPin, isDev, loginAllowlist, newId, now, randomDigits, randomToken, rateLimit, sha256, verifyPin,
+  HttpError, audit, clientIp, hashPin, isDev, newId, now, randomToken, rateLimit, sha256, timingSafeEqual, verifyPin,
   type AppEnv, type Ctx, type Env,
 } from '../lib.ts';
 
@@ -29,93 +29,74 @@ export async function createSession(env: Env, accountId: string, kind: 'parent' 
   return token;
 }
 
-async function verifyTurnstile(env: Env, token: string | undefined, ip: string): Promise<boolean> {
-  if (!env.TURNSTILE_SECRET) return env.ENVIRONMENT !== 'production'; // production wajib dikonfigurasi
-  if (!token) return false;
-  const body = new FormData();
-  body.append('secret', env.TURNSTILE_SECRET);
-  body.append('response', token);
-  body.append('remoteip', ip);
-  const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
-  const j = (await r.json()) as { success: boolean };
-  return j.success === true;
+/**
+ * Kod akses pembelian (rahsia ACCESS_CODE, dipisah koma untuk membenarkan lebih satu kod semasa pertukaran).
+ * Pembeli mendapatkannya melalui pautan produk Sellhiz (…/mula?kod=XXXX). Pembangunan setempat tanpa rahsia: 'DEV-MFM'.
+ */
+function accessCodes(env: Env): string[] {
+  const raw = env.ACCESS_CODE ?? (isDev(env) ? 'DEV-MFM' : '');
+  return raw.split(',').map((s) => normCode(s)).filter((s) => s.length >= 4);
 }
-
-async function sendOtpEmail(env: Env, email: string, code: string): Promise<boolean> {
-  if (!env.EMAIL_WEBHOOK_URL) return false;
-  const r = await fetch(env.EMAIL_WEBHOOK_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${env.EMAIL_API_KEY ?? ''}` },
-    body: JSON.stringify({
-      from: env.EMAIL_FROM ?? 'Misi Faham Matematik <onboarding@resend.dev>',
-      to: email,
-      subject: 'Kod log masuk Misi Faham Matematik',
-      text: `Kod log masuk anda ialah ${code}. Kod ini tamat dalam 10 minit. Jika anda tidak meminta kod ini, abaikan emel ini.`,
-    }),
-  });
-  return r.ok;
+function normCode(s: string): string {
+  return s.trim().toUpperCase().replace(/\s+/g, '');
+}
+async function accessCodeValid(env: Env, input: string): Promise<boolean> {
+  const h = await sha256(`akses:${normCode(input)}`);
+  let ok = false;
+  for (const c of accessCodes(env)) if (timingSafeEqual(h, await sha256(`akses:${c}`))) ok = true;
+  return ok;
 }
 
 const emailSchema = z.string().trim().toLowerCase().email().max(200);
+const pinSchema = z.string().regex(/^\d{4,6}$/);
 
 export const authRoutes = new Hono<AppEnv>();
 
-authRoutes.post('/request', async (c) => {
-  const body = z.object({ email: emailSchema, turnstileToken: z.string().max(4096).optional() }).parse(await c.req.json());
+async function elevate(env: Env, token: string) {
+  await env.DB.prepare('UPDATE parent_sessions SET elevated_until = ? WHERE token_hash = ?').bind(now() + ELEVATE_TTL, await sha256(token)).run();
+}
+
+/** Akaun baharu: kod akses (dari pembelian Sellhiz) + e-mel (sebagai nama pengguna; tiada e-mel dihantar) + PIN penjaga. */
+authRoutes.post('/register', async (c) => {
+  const body = z.object({
+    accessCode: z.string().trim().min(1).max(64),
+    email: emailSchema,
+    pin: pinSchema,
+    consent: z.boolean(),
+  }).parse(await c.req.json());
   const ip = clientIp(c);
-  if (!(await rateLimit(c.env, `otp-ip:${ip}`, 10, 3600)) || !(await rateLimit(c.env, `otp-email:${body.email}`, 5, 3600))) {
-    throw new HttpError(429, 'terlalu_kerap', 'Terlalu banyak permintaan. Cuba sebentar lagi.');
-  }
-  const allow = loginAllowlist(c.env);
-  if (allow.length) {
-    // Beta tertutup: hanya e-mel penguji yang disenaraikan boleh menerima kod (Turnstile tidak diwajibkan).
-    if (!allow.includes(body.email)) throw new HttpError(403, 'akses_terhad');
-  } else if (!(await verifyTurnstile(c.env, body.turnstileToken, ip))) {
-    throw new HttpError(400, 'turnstile_gagal');
-  }
-  const code = randomDigits(6);
-  await c.env.DB.prepare('INSERT INTO otp_codes (id, email, code_hash, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(newId('otp'), body.email, await sha256(`${body.email}:${code}`), now() + 10 * 60_000)
-    .run();
-  const sent = await sendOtpEmail(c.env, body.email, code);
-  const echo = isDev(c.env) && c.env.DEV_OTP_ECHO === '1';
-  if (!sent && !echo) {
-    // Tiada penyedia emel dikonfigurasi: jangan dedahkan kod.
-    throw new HttpError(503, 'emel_belum_dikonfigurasi');
-  }
-  return c.json({ ok: true, ...(echo ? { devCode: code } : {}) });
+  if (!(await rateLimit(c.env, `reg-ip:${ip}`, 10, 3600))) throw new HttpError(429, 'terlalu_kerap', 'Terlalu banyak cubaan. Cuba sebentar lagi.');
+  if (!accessCodes(c.env).length) throw new HttpError(503, 'kod_akses_belum_dikonfigurasi');
+  if (!(await accessCodeValid(c.env, body.accessCode))) throw new HttpError(400, 'kod_akses_salah');
+  if (!body.consent) throw new HttpError(400, 'perlu_persetujuan', 'Sila bersetuju dengan notis privasi sebagai penjaga.');
+  const exists = await c.env.DB.prepare('SELECT id FROM accounts WHERE email = ?').bind(body.email).first<{ id: string }>();
+  if (exists) throw new HttpError(409, 'akaun_wujud');
+  const id = newId('acc');
+  await c.env.DB.batch([
+    c.env.DB.prepare('INSERT INTO accounts (id, email, pin_hash, consent_at) VALUES (?, ?, ?, datetime(\'now\'))').bind(id, body.email, await hashPin(body.pin)),
+    c.env.DB.prepare('INSERT INTO parent_settings (account_id, settings_json) VALUES (?, ?)').bind(id, JSON.stringify(defaultSettings())),
+  ]);
+  const token = await createSession(c.env, id, 'parent', null);
+  await elevate(c.env, token);
+  setSessionCookie(c, token);
+  await audit(c.env, id, 'account.create', id);
+  return c.json({ ok: true, created: true });
 });
 
-authRoutes.post('/verify', async (c) => {
-  const body = z.object({ email: emailSchema, code: z.string().regex(/^\d{6}$/), consent: z.boolean().optional() }).parse(await c.req.json());
-  if (!(await rateLimit(c.env, `verify:${body.email}`, 10, 900))) throw new HttpError(429, 'terlalu_kerap');
-  const row = await c.env.DB.prepare(
-    'SELECT id, code_hash, attempts FROM otp_codes WHERE email = ? AND used_at IS NULL AND expires_at > ? ORDER BY expires_at DESC LIMIT 1',
-  ).bind(body.email, now()).first<{ id: string; code_hash: string; attempts: number }>();
-  if (!row || row.attempts >= 5) throw new HttpError(400, 'kod_tidak_sah', 'Kod tidak sah atau telah tamat.');
-  const ok = row.code_hash === (await sha256(`${body.email}:${body.code}`));
-  if (!ok) {
-    await c.env.DB.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?').bind(row.id).run();
-    throw new HttpError(400, 'kod_tidak_sah', 'Kod tidak sah atau telah tamat.');
+/** Log masuk semula di mana-mana peranti: e-mel + PIN penjaga. Mesej ralat generik (tidak dedahkan sama ada akaun wujud). */
+authRoutes.post('/login', async (c) => {
+  const body = z.object({ email: emailSchema, pin: pinSchema }).parse(await c.req.json());
+  const ip = clientIp(c);
+  if (!(await rateLimit(c.env, `login-ip:${ip}`, 30, 900)) || !(await rateLimit(c.env, `login:${body.email}`, 8, 900))) {
+    throw new HttpError(429, 'terlalu_kerap', 'Terlalu banyak cubaan. Tunggu 15 minit.');
   }
-  let acc = await c.env.DB.prepare('SELECT id FROM accounts WHERE email = ? AND deleted_at IS NULL').bind(body.email).first<{ id: string }>();
-  if (!acc && !body.consent) throw new HttpError(400, 'perlu_persetujuan', 'Sila bersetuju dengan notis privasi sebagai penjaga.');
-  const used = await c.env.DB.prepare('UPDATE otp_codes SET used_at = ? WHERE id = ? AND used_at IS NULL').bind(now(), row.id).run();
-  if (!used.meta.changes) throw new HttpError(400, 'kod_tidak_sah');
-  let created = false;
-  if (!acc) {
-    const id = newId('acc');
-    await c.env.DB.batch([
-      c.env.DB.prepare('INSERT INTO accounts (id, email, consent_at) VALUES (?, ?, datetime(\'now\'))').bind(id, body.email),
-      c.env.DB.prepare('INSERT INTO parent_settings (account_id, settings_json) VALUES (?, ?)').bind(id, JSON.stringify(defaultSettings())),
-    ]);
-    acc = { id };
-    created = true;
-  }
+  const acc = await c.env.DB.prepare('SELECT id, pin_hash FROM accounts WHERE email = ? AND deleted_at IS NULL').bind(body.email).first<{ id: string; pin_hash: string | null }>();
+  if (!acc?.pin_hash || !(await verifyPin(body.pin, acc.pin_hash))) throw new HttpError(400, 'log_masuk_gagal');
   const token = await createSession(c.env, acc.id, 'parent', null);
+  await elevate(c.env, token);
   setSessionCookie(c, token);
-  await audit(c.env, acc.id, created ? 'account.create' : 'auth.login', acc.id);
-  return c.json({ ok: true, created });
+  await audit(c.env, acc.id, 'auth.login', acc.id);
+  return c.json({ ok: true });
 });
 
 export function defaultSettings() {

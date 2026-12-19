@@ -87,9 +87,11 @@ export const ERROR_TEXT: Record<string, string> = {
   kod_tidak_sah: 'Kod tidak sah atau telah tamat.',
   pin_salah: 'PIN tidak betul.',
   pautan_tidak_sah: 'Pautan atau kod tidak sah, atau telah tamat.',
-  akses_terhad: 'Log masuk kini terhad kepada penguji yang dijemput. Sementara itu, cuba mod demo di laman utama.',
-  turnstile_gagal: 'Log masuk belum dibuka untuk umum. Sementara itu, cuba mod demo di laman utama.',
-  emel_belum_dikonfigurasi: 'Penghantaran e-mel belum disediakan. Sementara itu, cuba mod demo di laman utama.',
+  kod_akses_salah: 'Kod akses tidak betul. Guna pautan atau kod yang anda terima selepas pembelian.',
+  kod_akses_belum_dikonfigurasi: 'Pendaftaran belum dibuka. Sementara itu, cuba mod demo di laman utama.',
+  akaun_wujud: 'E-mel ini sudah ada akaun. Pilih "Saya sudah ada akaun" dan log masuk dengan PIN.',
+  log_masuk_gagal: 'E-mel atau PIN tidak betul.',
+  perlu_persetujuan: 'Sila tandakan persetujuan sebagai ibu bapa/penjaga.',
 };
 
 export function errMsg(e: unknown): string {

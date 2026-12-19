@@ -91,7 +91,6 @@ export function createApp() {
     c.json({
       embedOrigins: embedOrigins(c.env),
       maxProfiles: Number(c.env.MAX_PROFILES ?? 5),
-      turnstileSiteKey: c.env.TURNSTILE_SITE_KEY ?? null,
       dev: isDev(c.env),
       brand: c.env.BRAND_NAME ?? 'Misi Faham Matematik',
     }),

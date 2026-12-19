@@ -1,7 +1,7 @@
 /**
  * Data demo untuk pembangunan LOKAL sahaja. Menulis .wrangler/dev-seed.sql (tidak dalam migrations/,
- * jadi tidak pernah dijalankan di production). Tiada pintasan auth: log masuk tetap melalui OTP,
- * kod dipaparkan di skrin hanya kerana ENVIRONMENT=development + DEV_OTP_ECHO=1.
+ * jadi tidak pernah dijalankan di production). Log masuk: e-mel + PIN 1234. Daftar akaun baharu
+ * dengan kod akses pembangunan DEV-MFM (/mula?kod=DEV-MFM).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { hashPin } from '../src/worker/lib.ts';

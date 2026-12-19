@@ -32,12 +32,8 @@ class Browser {
 }
 
 async function login(b: Browser, email: string, pin = '2468') {
-  const r = await b.post('/api/auth/request', { email });
-  expect(r.status).toBe(200);
-  const v = await b.post('/api/auth/verify', { email, code: r.data.devCode, consent: true });
-  expect(v.status).toBe(200);
-  const p = await b.post('/api/auth/pin', { pin });
-  expect(p.status).toBe(200);
+  const r = await b.post('/api/auth/register', { accessCode: 'DEV-MFM', email, pin, consent: true });
+  expect(r.status, JSON.stringify(r.data)).toBe(200);
 }
 
 async function makeProfile(b: Browser, nickname = 'Adik', grade = 1) {
@@ -81,71 +77,57 @@ async function playLevel(b: Browser, pid: string, levelKey: string, correctCount
 }
 
 beforeEach(() => {
-  env = { DB: createD1(), ENVIRONMENT: 'development', DEV_OTP_ECHO: '1', EMBED_ALLOWED_ORIGINS: 'https://sekolah-contoh.my' };
+  env = { DB: createD1(), ENVIRONMENT: 'development', EMBED_ALLOWED_ORIGINS: 'https://sekolah-contoh.my' };
 });
 
 describe('auth & parent gate', () => {
-  it('OTP → sesi → PIN; kod salah/diguna semula ditolak', async () => {
+  it('daftar dengan kod akses → sesi terbuka; kod salah/tiada persetujuan/e-mel wujud ditolak', async () => {
     const b = new Browser();
-    const r = await b.post('/api/auth/request', { email: 'ibu@contoh.my' });
-    expect(r.data.devCode).toMatch(/^\d{6}$/);
-    expect((await b.post('/api/auth/verify', { email: 'ibu@contoh.my', code: '000000', consent: true })).status).toBe(400);
-    expect((await b.post('/api/auth/verify', { email: 'ibu@contoh.my', code: r.data.devCode })).status).toBe(400); // tiada persetujuan
-    expect((await b.post('/api/auth/verify', { email: 'ibu@contoh.my', code: r.data.devCode, consent: true })).status).toBe(200);
-    const again = new Browser();
-    expect((await again.post('/api/auth/verify', { email: 'ibu@contoh.my', code: r.data.devCode })).status).toBe(400);
-    // kawasan penjaga perlu PIN
-    expect((await b.get('/api/parent/overview')).status).toBe(403);
-    expect((await b.post('/api/auth/pin', { pin: '1357' })).status).toBe(200);
+    expect((await b.post('/api/auth/register', { accessCode: 'SALAH', email: 'ibu@contoh.my', pin: '1357', consent: true })).data.error).toBe('kod_akses_salah');
+    expect((await b.post('/api/auth/register', { accessCode: 'DEV-MFM', email: 'ibu@contoh.my', pin: '1357', consent: false })).data.error).toBe('perlu_persetujuan');
+    expect((await b.post('/api/auth/register', { accessCode: 'DEV-MFM', email: 'ibu@contoh.my', pin: '12', consent: true })).status).toBe(400);
+    const ok = await b.post('/api/auth/register', { accessCode: ' dev-mfm ', email: 'Ibu@Contoh.my', pin: '1357', consent: true });
+    expect(ok.status).toBe(200);
+    // baru daftar: ruang penjaga terus terbuka (PIN baru sahaja dicipta)
     expect((await b.get('/api/parent/overview')).status).toBe(200);
     await b.post('/api/auth/lock');
     expect((await b.get('/api/parent/overview')).status).toBe(403);
     expect((await b.post('/api/auth/pin', { pin: '9999' })).status).toBe(400);
+    expect((await b.post('/api/auth/pin', { pin: '1357' })).status).toBe(200);
+    expect((await b.get('/api/parent/overview')).status).toBe(200);
+    const dup = await new Browser('3.3.3.3').post('/api/auth/register', { accessCode: 'DEV-MFM', email: 'ibu@contoh.my', pin: '1111', consent: true });
+    expect(dup.status).toBe(409);
   });
 
-  it('kod OTP tidak didedahkan apabila bukan mod pembangunan', async () => {
+  it('log masuk e-mel + PIN di peranti lain; ralat generik; had cubaan', async () => {
+    await login(new Browser(), 'ayah@contoh.my', '2468');
+    const other = new Browser('4.4.4.4');
+    expect((await other.post('/api/auth/login', { email: 'ayah@contoh.my', pin: '0000' })).data.error).toBe('log_masuk_gagal');
+    expect((await other.post('/api/auth/login', { email: 'tiada@contoh.my', pin: '2468' })).data.error).toBe('log_masuk_gagal');
+    const ok = await other.post('/api/auth/login', { email: 'AYAH@contoh.my', pin: '2468' });
+    expect(ok.status).toBe(200);
+    expect((await other.get('/api/auth/me')).data.authenticated).toBe(true);
+    const spam = new Browser('5.5.5.5');
+    let last = 0;
+    for (let i = 0; i < 9; i++) last = (await spam.post('/api/auth/login', { email: 'ayah@contoh.my', pin: '0000' })).status;
+    expect(last).toBe(429);
+  });
+
+  it('production: tanpa rahsia ACCESS_CODE pendaftaran ditutup; dengan rahsia, kod dev tidak diterima; boleh lebih satu kod', async () => {
     env.ENVIRONMENT = 'production';
     const b = new Browser();
-    const r = await b.post('/api/auth/request', { email: 'x@contoh.my' });
-    expect(r.data.devCode).toBeUndefined();
-    expect(r.status).toBe(400); // turnstile wajib dalam production
-  });
-
-  it('beta tertutup: hanya e-mel disenaraikan boleh minta kod; tanpa Turnstile; kod dihantar melalui e-mel sahaja', async () => {
-    env.ENVIRONMENT = 'production';
-    env.LOGIN_ALLOWLIST = 'Penguji@Contoh.my, kedua@contoh.my';
-    env.EMAIL_WEBHOOK_URL = 'https://email.example/send';
-    env.EMAIL_API_KEY = 'ujian';
-    const sent: any[] = [];
-    const realFetch = globalThis.fetch;
-    globalThis.fetch = (async (_u: unknown, init?: RequestInit) => {
-      sent.push(JSON.parse(String(init?.body)));
-      return new Response('{}', { status: 200 });
-    }) as typeof fetch;
-    try {
-      const b = new Browser();
-      const no = await b.post('/api/auth/request', { email: 'orang.lain@contoh.my' });
-      expect(no.status).toBe(403);
-      expect(no.data.error).toBe('akses_terhad');
-      expect(sent).toHaveLength(0);
-      const ok = await b.post('/api/auth/request', { email: 'penguji@contoh.my' });
-      expect(ok.status).toBe(200);
-      expect(ok.data.devCode).toBeUndefined();
-      expect(sent).toHaveLength(1);
-      expect(sent[0].to).toBe('penguji@contoh.my');
-      expect(sent[0].from).toContain('Misi Faham Matematik');
-      const code = /(\d{6})/.exec(sent[0].text)![1];
-      const v = await b.post('/api/auth/verify', { email: 'penguji@contoh.my', code, consent: true });
-      expect(v.status).toBe(200);
-    } finally {
-      globalThis.fetch = realFetch;
-    }
+    expect((await b.post('/api/auth/register', { accessCode: 'DEV-MFM', email: 'x@contoh.my', pin: '1357', consent: true })).status).toBe(503);
+    env.ACCESS_CODE = 'MFM-LAMA1, MFM-BARU2';
+    expect((await b.post('/api/auth/register', { accessCode: 'DEV-MFM', email: 'x@contoh.my', pin: '1357', consent: true })).data.error).toBe('kod_akses_salah');
+    expect((await b.post('/api/auth/register', { accessCode: 'mfm-baru2', email: 'x@contoh.my', pin: '1357', consent: true })).status).toBe(200);
+    expect((await new Browser('6.6.6.6').post('/api/auth/register', { accessCode: 'MFM-LAMA1', email: 'y@contoh.my', pin: '1357', consent: true })).status).toBe(200);
   });
 
   it('CSRF: origin asing atau tiada origin ditolak', async () => {
     const b = new Browser();
-    expect((await b.req('POST', '/api/auth/request', { email: 'a@b.my' }, { origin: 'https://jahat.example' })).status).toBe(403);
-    expect((await b.req('POST', '/api/auth/request', { email: 'a@b.my' }, { origin: null })).status).toBe(403);
+    const body = { email: 'a@b.my', pin: '1234' };
+    expect((await b.req('POST', '/api/auth/login', body, { origin: 'https://jahat.example' })).status).toBe(403);
+    expect((await b.req('POST', '/api/auth/login', body, { origin: null })).status).toBe(403);
   });
 });
 

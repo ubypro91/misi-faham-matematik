@@ -51,7 +51,8 @@ export function App() {
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/login" element={<Login />} />
+            <Route path="/login" element={<Login key="login" />} />
+            <Route path="/mula" element={<Login key="mula" />} />
             <Route path="/pair" element={<Pair />} />
             <Route path="/embed/game" element={<EmbedGame />} />
             <Route path="/profiles" element={<RequireAuth><Profiles /></RequireAuth>} />

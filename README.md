@@ -39,9 +39,9 @@ Buka http://127.0.0.1:8787.
 | Ibu bapa (3 profil anak: Aina T1, Ravi T3, Mei Ling T2) | `parent@contoh.test` | `1234` |
 | Admin kandungan | `admin@contoh.test` | `1234` |
 
-Langkah log masuk: **Log masuk** → masukkan e-mel → **Hantar kod** → kod 6 digit dipaparkan di skrin (hanya kerana `ENVIRONMENT=development` + `DEV_OTP_ECHO=1`) → **Sahkan** → masukkan PIN `1234`.
+Log masuk: **Log masuk ibu bapa** → e-mel + PIN `1234`.
 
-Ini **bukan** pintasan auth: aliran OTP + PIN yang sama digunakan di production; cuma kod dipaparkan dan bukannya dihantar melalui e-mel. Dalam production (`ENVIRONMENT=production`, lalai dalam `wrangler.jsonc`) kod tidak pernah dipaparkan (ada ujian integrasi untuk ini).
+Akaun baharu: buka `/mula?kod=DEV-MFM` → e-mel + cipta PIN → **Daftar & mula**. Tiada e-mel dihantar dan tiada Turnstile. Pembeli mendapat pautan `/mula?kod=…` daripada halaman produk Sellhiz selepas bayar. Dalam production, kod akses ialah rahsia `ACCESS_CODE`; tanpanya pendaftaran ditutup (503), dan kod pembangunan `DEV-MFM` tidak diterima.
 
 ### Mod dev dengan HMR
 
@@ -95,7 +95,7 @@ Butiran: [`docs/architecture.md`](docs/architecture.md).
 |---|---|
 | Fungsi | Berfungsi sepenuhnya secara lokal; diuji (lihat [`docs/test-report.md`](docs/test-report.md)) |
 | Kandungan | 1,600 soalan lulus validasi automatik; **semakan manusia & pengesahan kurikulum belum dibuat** (`review_status = review`) |
-| Deployment | **Dideploy** ke https://misi-faham-matematik.ubypro91.workers.dev (Worker + D1). Demo berfungsi; **log masuk ibu bapa belum berfungsi** sehingga penyedia e-mel & Turnstile dikonfigurasi – lihat [`docs/deployment.md`](docs/deployment.md) |
+| Deployment | **Dideploy** ke https://misi-faham-matematik.ubypro91.workers.dev (Worker + D1). Demo berfungsi; pendaftaran ibu bapa dibuka apabila rahsia `ACCESS_CODE` ditetapkan – lihat [`docs/deployment.md`](docs/deployment.md) |
 
 ## Lesen & kredit
 

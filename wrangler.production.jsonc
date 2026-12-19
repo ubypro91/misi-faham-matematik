@@ -24,10 +24,8 @@
     "MAX_PROFILES": "5",
     "BRAND_NAME": "Misi Faham Matematik",
     // Senarai benar origin yang boleh membenamkan /embed/game (dipisah koma). Jangan gunakan '*'.
-    "EMBED_ALLOWED_ORIGINS": "",
-    // Penghantaran kod log masuk (format API Resend). Kunci API = rahsia EMAIL_API_KEY (ditetapkan di papan pemuka, bukan di sini).
-    // Beta tertutup: rahsia LOGIN_ALLOWLIST = e-mel penguji (dipisah koma).
-    "EMAIL_WEBHOOK_URL": "https://api.resend.com/emails"
+    "EMBED_ALLOWED_ORIGINS": ""
+    // Kod akses pembelian = rahsia ACCESS_CODE (npx wrangler secret put ACCESS_CODE -c wrangler.production.jsonc), bukan di sini.
   },
   "observability": { "enabled": true }
 }
